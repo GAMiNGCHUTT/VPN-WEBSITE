@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VPN Shop</title>
+<meta charset="utf-8">
+<style>
+:root{--bg:#f6f8fb;--card:#fff;--tx:#0f1b2d;--mu:#5b6b80;--pr:#0a7cff;--ac:#12b886;--bd:#dde4ee}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0b1220;--card:#121c30;--tx:#e8eefb;--mu:#93a3bd;--pr:#4da3ff;--ac:#2fd3a0;--bd:#24324d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,"Noto Sans Sinhala","Iskoola Pota",sans-serif}
+.w{max-width:1000px;margin:auto;padding:20px}
+header{text-align:center;padding:40px 0 20px}h1{font-size:2rem;margin:0 0 8px}header p{color:var(--mu);margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:24px 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:22px;display:flex;flex-direction:column;position:relative}
+.card.hot{border:2px solid var(--pr)}
+.tag{position:absolute;top:-12px;right:16px;background:var(--pr);color:#fff;font-size:.75rem;padding:2px 10px;border-radius:99px}
+.card h3{margin:0}.pr{font-size:2rem;font-weight:700;margin:8px 0 0}.pd{color:var(--mu);margin-bottom:12px}.ds{color:var(--mu);font-size:.9rem;margin:6px 0 0;white-space:pre-line}.perks{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}.perks span{border:1px solid var(--bd);background:var(--card);border-radius:99px;padding:4px 12px;font-size:.85rem}.gh{margin:28px 0 0;font-size:1.2rem;border-left:4px solid var(--pr);padding-left:10px}
+ul{padding:0;margin:0 0 18px;list-style:none;flex:1}li{padding:3px 0}li:before{content:"✓ ";color:var(--ac);font-weight:700}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:var(--pr);color:#fff;text-decoration:none;text-align:center;display:inline-block}
+.wa{background:#25d366;color:#073b1b;font-weight:600}.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}.dng{background:#d9363e}
+input,textarea{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);margin:4px 0 10px}
+label{font-size:.85rem;color:var(--mu)}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+#modal.on{display:flex}#modal .box{background:var(--card);border-radius:16px;padding:22px;width:100%;max-width:420px}
+.float{position:fixed;right:16px;bottom:16px;border-radius:99px;box-shadow:0 4px 14px #0004;z-index:10}
+#admin{background:var(--card);border:2px dashed var(--pr);border-radius:16px;padding:18px;margin:24px 0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ed{border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
+footer{text-align:center;color:var(--mu);padding:30px 0 70px;font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="w">
+<div id="admin"></div><div id="inbox" class="card" style="margin-bottom:20px"></div>
+<header><h1 id="brand"></h1><p id="sub"></p></header>
+<div id="perks" class="perks"></div>
+<div id="app"></div>
+<section class="card" style="margin-top:24px"><h3 style="margin-bottom:8px">💬 ප්‍රශ්නයක්ද? පණිවිඩයක් එවන්න</h3>
+<label>නම</label><input id="hn"><label>ඔබේ WhatsApp / දුරකථන අංකය</label><input id="hc">
+<label>පණිවිඩය</label><textarea id="hm" rows="3"></textarea>
+<button id="hs">යවන්න</button><p id="hr" class="pd"></p>
+<label>පිළිතුර බලන්න (Ticket අංකය)</label><input id="ht"><button class="sec" id="hl">පිළිතුර බලන්න</button><p id="hv" class="pd" style="white-space:pre-line"></p></section>
+<footer id="foot"></footer>
+</div>
+<a id="chat" class="btn wa float" target="_blank">💬 WhatsApp</a>
+<div id="modal"><div class="box">
+<h3 id="mt" style="margin-top:0"></h3>
+<label>ඔබේ නම</label><input id="mn" placeholder="නම">
+<label>සටහනක් (අවශ්‍ය නම්)</label><textarea id="mx" rows="2"></textarea>
+<div style="display:flex;gap:8px"><button class="wa" id="go" style="flex:1">WhatsApp හරහා ඕඩර් කරන්න</button><button class="sec" id="cx">අවලංගු</button></div>
+</div></div>
+
+<script>
+// ===== මෙතනට Apps Script එකේ Web app URL (.../exec) paste කරන්න =====
+var API='PASTE_YOUR_APPS_SCRIPT_EXEC_URL_HERE';
+// ====================================================================
+var D=null,ADMIN=location.hash==='#admin'||/[?&]page=admin/.test(location.search);
+function call(action,args){
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:action,args:args})})
+    .then(function(r){return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error);return j.data});
+}
+function mkRun(s,f){return new Proxy({},{get:function(_,k){
+  if(k==='withSuccessHandler')return function(h){return mkRun(h,f)};
+  if(k==='withFailureHandler')return function(h){return mkRun(s,h)};
+  return function(){call(k,[].slice.call(arguments)).then(function(d){if(s)s(d)},function(e){if(f)f(e)})}}})}
+window.google={script:{run:mkRun(null,null)}};
+fetch(API).then(function(r){return r.json()}).then(function(j){D=j.data;main()})
+  .catch(function(){document.body.textContent='Loading failed — API URL එක පරීක්ෂා කරන්න'});
+function main(){
+if(!ADMIN){document.getElementById('admin').remove();document.getElementById('inbox').remove()}
+function $(i){return document.getElementById(i)}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function wa(t){return 'https://wa.me/'+String(D.wa).replace(/\D/g,'')+(t?'?text='+encodeURIComponent(t):'')}
+function money(p){return D.cur+' '+Number(p).toLocaleString()}
+var cur=null;
+function render(){
+  document.title=D.brand;$('brand').textContent=D.brand;$('sub').textContent=D.sub;$('foot').textContent='© '+D.brand;
+  $('chat').href=wa('ආයුබෝවන්! මට VPN ගැන විමසන්න ඕන.');
+  var pk=$('perks');pk.textContent='';(D.perks||[]).forEach(function(t){pk.appendChild(el('span','',t))});
+  var a=$('app');a.textContent='';var gm={},ga=a;
+  D.packages.forEach(function(p){
+    var g=p.group||'';if(!(g in gm)){if(g)a.appendChild(el('h2','gh',g));gm[g]=el('div','grid');a.appendChild(gm[g])}ga=gm[g];
+    var c=el('div','card'+(p.hot?' hot':''));
+    if(p.hot)c.appendChild(el('span','tag','ජනප්‍රියම'));
+    c.appendChild(el('h3','',p.name));if(p.desc)c.appendChild(el('div','ds',p.desc));c.appendChild(el('div','pr',money(p.price)));c.appendChild(el('div','pd',p.period));
+    var u=el('ul');p.features.forEach(function(f){u.appendChild(el('li','',f))});c.appendChild(u);
+    var b=el('button','','ඕඩර් කරන්න');b.onclick=function(){cur=p;$('mt').textContent=(p.group?p.group+' · ':'')+p.name+' — '+money(p.price);$('modal').classList.add('on')};
+    c.appendChild(b);ga.appendChild(c);
+  });
+}
+$('cx').onclick=function(){$('modal').classList.remove('on')};
+$('go').onclick=function(){
+  var m='ආයුබෝවන්! මට VPN පැකේජ් එකක් ඕඩර් කරන්න ඕන.\nපැකේජ්: '+(cur.group?cur.group+' - ':'')+cur.name+(cur.period?' ('+cur.period+')':'')+'\nමිල: '+money(cur.price)+'\nනම: '+($('mn').value||'-')+($('mx').value?'\nසටහන: '+$('mx').value:'');
+  google.script.run.withFailureHandler(function(){}).submitMessage({type:'order',name:$('mn').value,package:(cur.group?cur.group+' - ':'')+cur.name+' '+money(cur.price),text:$('mx').value||'-'});
+  window.open(wa(m),'_blank');$('modal').classList.remove('on');
+};
+render();
+
+function err(e){return '❌ '+(e&&e.message||e)}
+$('hs').onclick=function(){
+  var m=$('hm').value.trim();if(!m){$('hr').textContent='පණිවිඩයක් ලියන්න';return}
+  $('hr').textContent='යවමින්...';
+  google.script.run.withSuccessHandler(function(r){$('hr').textContent='✅ යැවුවා. ඔයාගේ Ticket අංකය: '+r.id+' (පිළිතුර බලන්න මේක තියාගන්න)';$('hm').value='';$('ht').value=r.id})
+    .withFailureHandler(function(e){$('hr').textContent=err(e)})
+    .submitMessage({type:'message',name:$('hn').value,contact:$('hc').value,text:m});
+};
+$('hl').onclick=function(){
+  var id=$('ht').value.trim();if(!id)return;$('hv').textContent='...';
+  google.script.run.withSuccessHandler(function(r){$('hv').textContent=r?(r.reply?'පිළිතුර:\n'+r.reply:'තවම පිළිතුරක් නෑ, පසුව බලන්න'):'Ticket එක හමු වුණේ නෑ'})
+    .withFailureHandler(function(e){$('hv').textContent=err(e)}).getTicket(id);
+};
+if(ADMIN){
+  var pwd='',msg=el('p','pd','');
+  function field(l,v,cb,area){var d=el('div');d.appendChild(el('label','',l));var i=el(area?'textarea':'input');if(area)i.rows=4;i.value=v;i.oninput=function(){cb(i.value)};d.appendChild(i);return d}
+  function draw(){
+    var A=$('admin');A.textContent='';
+    A.appendChild(el('h3','','🛠 Admin Panel'));
+    var pw=field('Admin මුරපදය','',function(v){pwd=v});pw.querySelector('input').type='password';pw.querySelector('input').value=pwd;A.appendChild(pw);
+    var r=el('div','row');
+    r.appendChild(field('වෙබ් අඩවි නම',D.brand,function(v){D.brand=v}));
+    r.appendChild(field('WhatsApp අංකය (94771234567)',D.wa,function(v){D.wa=v}));
+    r.appendChild(field('මුදල් සංකේතය',D.cur,function(v){D.cur=v}));
+    r.appendChild(field('උප මාතෘකාව',D.sub,function(v){D.sub=v}));
+    A.appendChild(r);A.appendChild(field('Perks (one per line)',(D.perks||[]).join('\n'),function(v){D.perks=v.split('\n').filter(Boolean)},true));
+    D.packages.forEach(function(p,i){
+      var e=el('div','ed'),g=el('div','row');g.appendChild(field('Provider / කාණ්ඩය',p.group||'',function(v){p.group=v}));
+      g.appendChild(field('පැකේජ් නම',p.name,function(v){p.name=v}));
+      g.appendChild(field('මිල',p.price,function(v){p.price=Number(v)||0}));
+      g.appendChild(field('කාලය',p.period,function(v){p.period=v}));
+      e.appendChild(g);
+      e.appendChild(field('විස්තරය (Description)',p.desc||'',function(v){p.desc=v},true));
+      e.appendChild(field('විශේෂාංග (පේළියකට එකක්)',p.features.join('\n'),function(v){p.features=v.split('\n').filter(Boolean)},true));
+      var h=el('label');var c=el('input');c.type='checkbox';c.checked=!!p.hot;c.style.width='auto';c.onchange=function(){p.hot=c.checked};h.appendChild(c);h.appendChild(document.createTextNode(' ජනප්‍රියම ලෙස සලකුණු කරන්න'));e.appendChild(h);
+      var x=el('button','dng','මකන්න');x.style.marginLeft='12px';x.onclick=function(){D.packages.splice(i,1);draw();render()};e.appendChild(x);
+      A.appendChild(e);
+    });
+    var ad=el('button','sec','+ අලුත් පැකේජ් එකක්');ad.onclick=function(){D.packages.push({id:'p'+Date.now(),name:'නව පැකේජ්',price:0,period:'',group:'',desc:'',hot:false,features:[]});draw();render()};
+    var sv=el('button','','සුරකින්න');sv.style.marginLeft='8px';
+    sv.onclick=function(){
+      msg.textContent='සුරකිමින්...';
+      google.script.run.withSuccessHandler(function(){msg.textContent='✅ සුරැකුණා';render()})
+        .withFailureHandler(function(e){msg.textContent='❌ '+(e.message||e)}).saveData(pwd,D);
+    };
+    A.appendChild(ad);A.appendChild(sv);A.appendChild(msg);
+  }
+  draw();
+  document.getElementById('admin').addEventListener('input',function(){render()});
+  var ib=$('inbox');
+  function loadInbox(){
+    ib.textContent='';ib.appendChild(el('h3','','📨 Messages / Orders'));
+    var rb=el('button','sec','Refresh');rb.onclick=loadInbox;ib.appendChild(rb);
+    var st=el('p','pd','Loading...');ib.appendChild(st);
+    google.script.run.withSuccessHandler(function(rows){
+      st.textContent=rows.length?'':'මෙතෙක් පණිවිඩ නෑ';
+      rows.forEach(function(m){
+        var c=el('div','ed');
+        c.appendChild(el('b','','#'+m.id+' · '+m.type+' · '+m.time));
+        c.appendChild(el('div','',(m.name||'-')+' | '+(m.contact||'-')+(m.package?' | '+m.package:'')));
+        c.appendChild(el('div','ds',m.text));
+        if(m.reply)c.appendChild(el('div','pd','↳ ඔයාගේ පිළිතුර: '+m.reply));
+        var t=el('textarea');t.rows=2;t.placeholder='Reply...';
+        var b=el('button','',m.reply?'නැවත Reply':'Reply යවන්න');
+        b.onclick=function(){if(!t.value.trim())return;b.textContent='...';
+          google.script.run.withSuccessHandler(loadInbox).withFailureHandler(function(e){b.textContent=err(e)}).adminReply(pwd,m.id,t.value)};
+        c.appendChild(t);c.appendChild(b);ib.appendChild(c);
+      });
+    }).withFailureHandler(function(e){st.textContent=err(e)}).adminList(pwd);
+  }
+  var ob=el('button','','📨 Messages බලන්න (උඩ මුරපදය ඇතුළත් කරලා)');ob.onclick=loadInbox;ib.appendChild(ob);
+}
+}
+</script>
+</body>
+</html>
